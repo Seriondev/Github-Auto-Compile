@@ -1,4 +1,4 @@
-name: VizkoBuild v3
+name: VizkoBuild v4
 on: [push, workflow_dispatch]
 jobs:
   apk:
@@ -24,7 +24,7 @@ jobs:
           android {
             namespace 'com.vizko.build'
             compileSdk 34
-            defaultConfig { applicationId 'com.vizko.build'; minSdk 29; targetSdk 34; versionCode 3; versionName '3' }
+            defaultConfig { applicationId 'com.vizko.build'; minSdk 29; targetSdk 34; versionCode 4; versionName '4' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -146,20 +146,28 @@ jobs:
               try{localStorage.cid=id}catch(e){}
               const d=await gh('device/code',{client_id:id,scope:'repo workflow'});
               if(!d.device_code)throw new Error(d.error_description||d.error||'Client ID salah');
-              const a=document.createElement('a');a.href=d.verification_uri;a.textContent='Buka GitHub';
-              $('kode').replaceChildren('Kode lu: '+d.user_code+'. ',a);
-              say('Masukin kodenya di GitHub, lalu balik ke sini.');
-              let jeda=d.interval||5;const habis=Date.now()+d.expires_in*1000;
-              while(Date.now()<habis){
-                await sleep(jeda*1000);
-                let t;try{t=await gh('oauth/access_token',{client_id:id,device_code:d.device_code,grant_type:'urn:ietf:params:oauth:grant-type:device_code'})}catch(e){continue}
-                if(t.access_token){token=t.access_token;$('kode').textContent='';return await login()}
-                if(t.error=='slow_down')jeda+=5;
-                else if(t.error!='authorization_pending')throw new Error(t.error_description||t.error);
-              }
-              throw new Error('Kode kedaluwarsa, coba lagi');
+              try{localStorage.dc=JSON.stringify({id,d,habis:Date.now()+d.expires_in*1000})}catch(e){}
+              await tunggu();
             }catch(e){say('Login gagal: '+e.message)}
             finally{$('in').disabled=false}
+          }
+          async function tunggu(){
+            let p;try{p=JSON.parse(localStorage.dc)}catch(e){return}
+            const {id,d,habis}=p;$('in').disabled=true;
+            const a=document.createElement('a');a.href=d.verification_uri;a.textContent='Buka GitHub';
+            $('kode').replaceChildren('Kode lu: '+d.user_code+'. ',a);
+            say('Masukin kodenya di GitHub, lalu balik ke sini.');
+            let jeda=d.interval||5;
+            const selesai=m=>{try{localStorage.removeItem('dc')}catch(e){}$('kode').textContent='';$('in').disabled=false;say(m)};
+            while(Date.now()<habis){
+              await sleep((jeda+1)*1000);
+              let t;try{t=await gh('oauth/access_token',{client_id:id,device_code:d.device_code,grant_type:'urn:ietf:params:oauth:grant-type:device_code'})}catch(e){say('Belum nyambung: '+e.message+'. Dicoba lagi...');continue}
+              if(t.access_token){token=t.access_token;try{localStorage.t=token}catch(e){}selesai('');return login()}
+              if(t.error=='slow_down')jeda=t.interval||jeda+5;
+              else if(t.error!='authorization_pending')return selesai('Login gagal: '+(t.error_description||t.error));
+              else say('Menunggu persetujuan dari GitHub...');
+            }
+            selesai('Kode kedaluwarsa, login ulang.');
           }
           async function login(){
             say('Menghubungkan...');
@@ -213,10 +221,10 @@ jobs:
             }catch(e){say('Error: '+e.message)}
             finally{$('go').disabled=false;$('load').hidden=true}
           }
-          if(token)login();
+          if(token)login();else tunggu();
           </script>
           EOF
       - run: gradle assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk VizkoBuild-v3.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk VizkoBuild-v4.apk
       - uses: actions/upload-artifact@v4
-        with: { name: VizkoBuild-v3, path: VizkoBuild-v3.apk }
+        with: { name: VizkoBuild-v4, path: VizkoBuild-v4.apk }
