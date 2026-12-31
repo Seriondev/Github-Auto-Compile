@@ -1,0 +1,19 @@
+name: VizkoBuild Mod Minecraft
+on: workflow_dispatch
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          if [ -f gradlew ]; then chmod +x gradlew; ./gradlew build; else gradle build; fi
+        working-directory: .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hasil-mc
+          path: '**/build/libs/*.jar'
+          if-no-files-found: error
