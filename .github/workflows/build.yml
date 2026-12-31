@@ -1,0 +1,192 @@
+name: VizkoBuild v2
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Tulis project
+        run: |
+          mkdir -p app/src/main/java/com/vizko/build app/src/main/assets
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.vizko.build'
+            compileSdk 34
+            defaultConfig { applicationId 'com.vizko.build'; minSdk 29; targetSdk 34; versionCode 2; versionName '2' }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="VizkoBuild" android:allowBackup="false" android:theme="@android:style/Theme.DeviceDefault.DayNight">
+              <activity android:name=".Main" android:exported="true" android:configChanges="orientation|screenSize|uiMode">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/vizko/build/Main.java <<'EOF'
+          package com.vizko.build;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.*;
+          public class Main extends Activity {
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              getActionBar().hide();
+              WebView w = new WebView(this);
+              w.setFitsSystemWindows(true);
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              w.setWebViewClient(new WebViewClient() {
+                public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                  startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl()));
+                  return true;
+                }
+              });
+              setContentView(w);
+              w.loadUrl("file:///android_asset/index.html");
+            }
+          }
+          EOF
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <style>
+          :root{--bg:#f7f5ff;--card:#ebe7fb;--fg:#1b1830;--p:#5140c9;--on:#fff;--c:#ddd6ff;--s:cubic-bezier(.34,1.56,.64,1)}
+          @media(prefers-color-scheme:dark){:root{--bg:#12101c;--card:#211e31;--fg:#e8e4f8;--p:#c6bdff;--on:#22146b;--c:#3b3270}}
+          *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+          body{margin:0;padding:24px 16px 48px;background:var(--bg);color:var(--fg);font:16px system-ui}
+          h1{font-size:40px;margin:16px 0 20px}
+          section{animation:in .5s var(--s)}@keyframes in{from{opacity:0;transform:translateY(32px) scale(.96)}}
+          input,select{width:100%;padding:18px;margin:6px 0;border:0;border-radius:20px;background:var(--card);color:var(--fg);font:inherit}
+          button{width:100%;padding:18px;margin:6px 0;border:0;border-radius:40px;background:var(--p);color:var(--on);font:600 16px system-ui;transition:border-radius .35s var(--s),transform .35s var(--s)}
+          button:active{border-radius:14px;transform:scale(.95)}button:disabled{opacity:.5}
+          .chk{display:flex;gap:12px;align-items:center;padding:10px 6px}.chk input{width:24px;height:24px;margin:0;accent-color:var(--p)}
+          .alt{background:var(--c);color:var(--fg)}
+          .grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:10px 0}
+          .grid button{margin:0;height:88px;border-radius:28px;background:var(--card);color:var(--fg)}
+          .grid button.on{background:var(--p);color:var(--on);border-radius:44px}
+          #load{width:56px;height:56px;margin:20px auto;background:var(--p);animation:m 1.4s var(--s) infinite}
+          @keyframes m{0%{border-radius:50%;transform:rotate(0)}50%{border-radius:14px;transform:rotate(180deg) scale(.75)}100%{border-radius:50%;transform:rotate(360deg)}}
+          [hidden]{display:none!important}a{color:var(--p)}
+          </style>
+          <h1>VizkoBuild</h1>
+          <section id="login">
+            <p>Login pakai token GitHub (izin repo dan workflow).</p>
+            <p><a href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=VizkoBuild">Buat token di GitHub</a></p>
+            <input id="tok" type="password" placeholder="Tempel token">
+            <button onclick="login()">Login GitHub</button>
+          </section>
+          <section id="home" hidden>
+            <p id="who"></p>
+            <select id="repo"></select>
+            <details><summary>Buat repo baru</summary>
+              <input id="nama" placeholder="Nama repo" autocapitalize="off">
+              <label class="chk"><input id="readme" type="checkbox" checked>Tambah README</label>
+              <label class="chk"><input id="priv" type="checkbox">Private</label>
+              <button id="mk" class="alt" onclick="buat()">Buat repo</button>
+            </details>
+            <div class="grid" id="types"></div>
+            <input id="dir" placeholder="Folder project (kosong = root)">
+            <button id="go" onclick="build()">Compile</button>
+            <button class="alt" onclick="logout()">Logout</button>
+          </section>
+          <div id="load" hidden></div><p id="msg" role="status"></p>
+          <script>
+          const $=i=>document.getElementById(i);
+          let token='',sel='mc';try{token=localStorage.t||''}catch(e){}
+          const java=v=>['- uses: actions/setup-java@v4',"  with: { distribution: temurin, java-version: '"+v+"' }",'- uses: gradle/actions/setup-gradle@v4'];
+          const run=c=>['- run: |',...c.map(x=>'    '+x),'  working-directory: DIR'];
+          const gw=t=>run(['if [ -f gradlew ]; then chmod +x gradlew; ./gradlew '+t+'; else gradle '+t+'; fi']);
+          const T={
+           mc:['Mod Minecraft',[...java(21),...gw('build')],'**/build/libs/*.jar'],
+           apk:['APK Android',[...java(17),...gw('assembleDebug')],'**/build/outputs/apk/**/*.apk'],
+           aml:['Mod AML GTA SA',run(['N=$ANDROID_NDK_LATEST_HOME/ndk-build','if [ -f jni/Android.mk ]; then $N; else $N NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=./Android.mk NDK_APPLICATION_MK=./Application.mk; fi']),'**/libs/**/*.so'],
+           rust:['Rust Android',run(['rustup target add aarch64-linux-android','cargo install cargo-ndk','ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME cargo ndk -t arm64-v8a build --release']),'**/target/aarch64-linux-android/release/*.so'],
+           cmake:['C++ CMake',run(['cmake -B build -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a','cmake --build build -j4']),'**/build/**/*.so'],
+           web:['Web Node.js',run(['npm install','npm run build']),'**/dist/**']
+          };
+          for(const k in T){const b=document.createElement('button');b.textContent=T[k][0];b.onclick=()=>{sel=k;[...$('types').children].forEach(x=>x.classList.toggle('on',x===b))};$('types').append(b);if(k==sel)b.className='on'}
+          async function api(path,method='GET',body){
+            const r=await fetch('https://api.github.com'+path,{method,cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'},body:body&&JSON.stringify(body)});
+            if(!r.ok){const e=new Error(r.status+' '+((await r.json().catch(()=>({}))).message||''));e.s=r.status;throw e}
+            return r.status==204?null:r.json().catch(()=>null);
+          }
+          const say=t=>$('msg').textContent=t;
+          const sleep=n=>new Promise(r=>setTimeout(r,n));
+          async function login(){
+            token=$('tok').value.trim()||token;say('Menghubungkan...');
+            try{
+              const u=await api('/user'),rs=await api('/user/repos?per_page=100&sort=pushed');
+              try{localStorage.t=token}catch(e){}
+              $('who').textContent='Login sebagai '+u.login;
+              $('repo').replaceChildren(...rs.map(r=>new Option(r.full_name,r.full_name+'|'+r.default_branch)));
+              $('login').hidden=true;$('home').hidden=false;say('');
+            }catch(e){say('Login gagal: '+e.message+'. Cek token dan internet.')}
+          }
+          async function buat(){
+            const name=$('nama').value.trim();
+            if(!/^[\w.-]+$/.test(name))return say('Nama repo cuma boleh huruf, angka, titik, strip, dan _');
+            $('mk').disabled=true;say('Membuat repo...');
+            try{
+              const r=await api('/user/repos','POST',{name,private:$('priv').checked,auto_init:$('readme').checked});
+              $('repo').add(new Option(r.full_name,r.full_name+'|'+r.default_branch),0);
+              $('repo').selectedIndex=0;$('nama').value='';
+              say('Repo '+r.full_name+' dibuat. Upload source project sebelum compile.');
+            }catch(e){say('Gagal buat repo: '+e.message)}
+            finally{$('mk').disabled=false}
+          }
+          function logout(){try{localStorage.clear()}catch(e){}location.reload()}
+          async function build(){
+            const [repo,branch]=$('repo').value.split('|'),[name,steps,out]=T[sel];
+            const dir=$('dir').value.trim().replace(/^\/+|\/+$/g,'')||'.';
+            if(!/^[\w.\/-]+$/.test(dir))return say('Nama folder cuma boleh huruf, angka, titik, strip, dan /');
+            const file='vizko-'+sel+'.yml',p='/repos/'+repo;
+            const yml=['name: VizkoBuild '+name,'on: workflow_dispatch','jobs:','  b:','    runs-on: ubuntu-latest','    steps:',
+              ...['- uses: actions/checkout@v4','  with: { submodules: recursive }',...steps,'- uses: actions/upload-artifact@v4','  with:','    name: hasil-'+sel,"    path: '"+out+"'",'    if-no-files-found: error'].map(x=>'      '+x.replace('DIR',dir))].join('\n')+'\n';
+            $('go').disabled=true;$('load').hidden=false;
+            try{
+              say('Memasang workflow...');
+              const url=p+'/contents/.github/workflows/'+file;
+              let old;try{old=await api(url)}catch(e){if(e.s!=404)throw e}
+              const content=btoa(yml);
+              if(!old||old.content.replace(/\n/g,'')!=content)await api(url,'PUT',{message:'VizkoBuild: '+name,content,sha:old&&old.sha});
+              const runs=p+'/actions/workflows/'+file+'/runs?event=workflow_dispatch&per_page=1';
+              let last=0;try{last=(await api(runs)).workflow_runs[0]?.id||0}catch(e){}
+              for(let i=0;;i++){try{await api(p+'/actions/workflows/'+file+'/dispatches','POST',{ref:branch});break}catch(e){if(i>5)throw e;await sleep(4000)}}
+              for(let i=0;i<180;i++){
+                await sleep(10000);
+                const r=(await api(runs)).workflow_runs[0];
+                if(!r||r.id==last){say('Menunggu antrean...');continue}
+                if(r.status!='completed'){say('Sedang compile ('+r.status+')...');continue}
+                say(r.conclusion=='success'?'Berhasil. Download di bagian Artifacts: ':'Gagal. Cek log error: ');
+                const a=document.createElement('a');a.href=r.html_url;a.textContent='buka hasil build';$('msg').append(a);return;
+              }
+              say('Masih berjalan. Cek tab Actions di GitHub.');
+            }catch(e){say('Error: '+e.message)}
+            finally{$('go').disabled=false;$('load').hidden=true}
+          }
+          if(token)login();
+          </script>
+          EOF
+      - run: gradle assembleDebug
+      - run: cp app/build/outputs/apk/debug/app-debug.apk VizkoBuild-v2.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: VizkoBuild-v2, path: VizkoBuild-v2.apk }
