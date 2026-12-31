@@ -1,4 +1,4 @@
-name: VizkoBuild v4
+name: VizkoBuild v5
 on: [push, workflow_dispatch]
 jobs:
   apk:
@@ -24,7 +24,7 @@ jobs:
           android {
             namespace 'com.vizko.build'
             compileSdk 34
-            defaultConfig { applicationId 'com.vizko.build'; minSdk 29; targetSdk 34; versionCode 4; versionName '4' }
+            defaultConfig { applicationId 'com.vizko.build'; minSdk 29; targetSdk 34; versionCode 5; versionName '5' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -76,7 +76,8 @@ jobs:
           body{margin:0;padding:24px 16px 48px;background:var(--bg);color:var(--fg);font:16px system-ui}
           h1{font-size:40px;margin:16px 0 20px}
           section{animation:in .5s var(--s)}@keyframes in{from{opacity:0;transform:translateY(32px) scale(.96)}}
-          input,select{width:100%;padding:18px;margin:6px 0;border:0;border-radius:20px;background:var(--card);color:var(--fg);font:inherit}
+          textarea{height:220px;font:14px monospace!important}
+          input,select,textarea{width:100%;padding:18px;margin:6px 0;border:0;border-radius:20px;background:var(--card);color:var(--fg);font:inherit}
           button{width:100%;padding:18px;margin:6px 0;border:0;border-radius:40px;background:var(--p);color:var(--on);font:600 16px system-ui;transition:border-radius .35s var(--s),transform .35s var(--s)}
           button:active{border-radius:14px;transform:scale(.95)}button:disabled{opacity:.5}
           .chk{display:flex;gap:12px;align-items:center;padding:10px 6px}.chk input{width:24px;height:24px;margin:0;accent-color:var(--p)}
@@ -105,6 +106,11 @@ jobs:
               <label class="chk"><input id="priv" type="checkbox">Private</label>
               <button id="mk" class="alt" onclick="buat()">Buat repo</button>
             </details>
+            <details><summary>Tempel kode ke repo</summary>
+              <input id="path" placeholder="Nama file, mis. package.json" autocapitalize="off">
+              <textarea id="kodenya" placeholder="Tempel kode di sini" spellcheck="false"></textarea>
+              <button id="sv" class="alt" onclick="simpan()">Simpan ke repo</button>
+            </details>
             <div class="grid" id="types"></div>
             <input id="dir" placeholder="Folder project (kosong = root)">
             <button id="go" onclick="build()">Compile</button>
@@ -123,6 +129,7 @@ jobs:
            aml:['Mod AML GTA SA',run(['N=$ANDROID_NDK_LATEST_HOME/ndk-build','if [ -f jni/Android.mk ]; then $N; else $N NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=./Android.mk NDK_APPLICATION_MK=./Application.mk; fi']),'**/libs/**/*.so'],
            rust:['Rust Android',run(['rustup target add aarch64-linux-android','cargo install cargo-ndk','ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME cargo ndk -t arm64-v8a build --release']),'**/target/aarch64-linux-android/release/*.so'],
            cmake:['C++ CMake',run(['cmake -B build -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a','cmake --build build -j4']),'**/build/**/*.so'],
+           mcnew:['Mod MC terbaru',["- uses: actions/setup-java@v4","  with: { distribution: temurin, java-version: '25' }",'- uses: gradle/actions/setup-gradle@v4',"  with: { gradle-version: '9.9.4' }",...run(['gradle build'])],'**/build/libs/*.jar'],
            web:['Web Node.js',run(['npm install','npm run build']),'**/dist/**']
           };
           for(const k in T){const b=document.createElement('button');b.textContent=T[k][0];b.onclick=()=>{sel=k;[...$('types').children].forEach(x=>x.classList.toggle('on',x===b))};$('types').append(b);if(k==sel)b.className='on'}
@@ -191,6 +198,19 @@ jobs:
             }catch(e){say('Gagal buat repo: '+e.message)}
             finally{$('mk').disabled=false}
           }
+          async function simpan(){
+            const path=$('path').value.trim().replace(/^\/+/,''),isi=$('kodenya').value;
+            if(!path||!isi)return say('Isi nama file sama kodenya dulu.');
+            const url='/repos/'+$('repo').value.split('|')[0]+'/contents/'+path.split('/').map(encodeURIComponent).join('/');
+            $('sv').disabled=true;say('Menyimpan...');
+            try{
+              let old;try{old=await api(url)}catch(e){if(e.s!=404)throw e}
+              const content=btoa(Array.from(new TextEncoder().encode(isi),c=>String.fromCharCode(c)).join(''));
+              await api(url,'PUT',{message:'VizkoBuild: '+path,content,sha:old&&old.sha});
+              say(path+' tersimpan.');$('path').value=$('kodenya').value='';
+            }catch(e){say('Gagal simpan: '+e.message)}
+            finally{$('sv').disabled=false}
+          }
           function logout(){try{localStorage.clear()}catch(e){}location.reload()}
           async function build(){
             const [repo,branch]=$('repo').value.split('|'),[name,steps,out]=T[sel];
@@ -225,6 +245,6 @@ jobs:
           </script>
           EOF
       - run: gradle assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk VizkoBuild-v4.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk VizkoBuild-v5.apk
       - uses: actions/upload-artifact@v4
-        with: { name: VizkoBuild-v4, path: VizkoBuild-v4.apk }
+        with: { name: VizkoBuild-v5, path: VizkoBuild-v5.apk }
